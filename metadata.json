@@ -1,0 +1,6 @@
+{
+  "name": "Padma Chronicle",
+  "description": "An independent editorial blog and digital monograph platform featuring admin-curated feature imagery, popular story highlights, categorized essays, and bKash & Rocket paywall unlocking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

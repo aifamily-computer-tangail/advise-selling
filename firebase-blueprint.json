@@ -1,0 +1,375 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized editorial administrator record.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160,
+          "description": "Verified email address of the administrator."
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who granted access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["email", "addedBy", "createdAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Admin-controlled homepage feature image, hero copy, and bKash/Rocket receiving numbers.",
+      "type": "object",
+      "properties": {
+        "featureImageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "URL or local asset path of the admin-controlled homepage feature image."
+        },
+        "featureKicker": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Short editorial kicker line above the feature title."
+        },
+        "featureTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "Primary headline displayed over or beside the homepage feature image."
+        },
+        "featureSubtitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "Editorial deck accompanying the feature image."
+        },
+        "featurePostId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional post ID linked from the feature image showcase."
+        },
+        "bkashNumber": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 15,
+          "pattern": "^01[3-9][0-9]{8}$",
+          "description": "Receiving bKash wallet number displayed in paywall checkout."
+        },
+        "rocketNumber": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 15,
+          "pattern": "^01[3-9][0-9]{8,9}$",
+          "description": "Receiving Rocket (DBBL) wallet number displayed in paywall checkout."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "featureImageUrl",
+        "featureKicker",
+        "featureTitle",
+        "featureSubtitle",
+        "featurePostId",
+        "bkashNumber",
+        "rocketNumber",
+        "updatedAt"
+      ]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Editorial category used to organize and filter blog posts.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the category."
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "URL-safe category slug."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Brief description of the category."
+        },
+        "orderIndex": {
+          "type": "integer",
+          "description": "Display sort order."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["name", "slug", "description", "orderIndex", "createdAt", "updatedAt"]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "Publicly readable blog post metadata and free preview body.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 180,
+          "description": "Article title."
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "URL-safe slug."
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Referenced category document ID."
+        },
+        "categoryName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Denormalized category display name."
+        },
+        "excerpt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 400,
+          "description": "Short editorial summary."
+        },
+        "coverImage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Cover photograph URL or asset path."
+        },
+        "freeContent": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 25000,
+          "description": "Free-to-read opening sections of the article."
+        },
+        "isPaywalled": {
+          "type": "boolean",
+          "description": "Whether the second half requires bKash or Rocket payment."
+        },
+        "priceBdt": {
+          "type": "integer",
+          "description": "Unlock price in Bangladeshi Taka (BDT)."
+        },
+        "isPopular": {
+          "type": "boolean",
+          "description": "Highlights the post in the homepage popular carousel slider."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Whether the post is visible to readers."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Editorial byline."
+        },
+        "readTimeMinutes": {
+          "type": "integer",
+          "description": "Estimated reading time in minutes."
+        },
+        "publishedAt": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "description": "Editorial publication date label."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "slug",
+        "categoryId",
+        "categoryName",
+        "excerpt",
+        "coverImage",
+        "freeContent",
+        "isPaywalled",
+        "priceBdt",
+        "isPopular",
+        "isPublished",
+        "authorName",
+        "readTimeMinutes",
+        "publishedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PremiumPostContent": {
+      "title": "PremiumPostContent",
+      "description": "Paywall-gated continuation text stored separately from public post metadata.",
+      "type": "object",
+      "properties": {
+        "lockedContent": {
+          "type": "string",
+          "maxLength": 40000,
+          "description": "Full locked article body unlocked after bKash or Rocket purchase."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["lockedContent", "updatedAt"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "bKash or Rocket paywall unlock transaction record keyed by {uid}_{postId}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated reader UID."
+        },
+        "userEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160,
+          "description": "Authenticated reader email."
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Reader display name."
+        },
+        "postId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unlocked post ID."
+        },
+        "postTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "Title of the unlocked post."
+        },
+        "method": {
+          "type": "string",
+          "enum": ["bkash", "rocket"],
+          "description": "Payment gateway method used."
+        },
+        "senderPhone": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 15,
+          "pattern": "^01[3-9][0-9]{8}$",
+          "description": "11-digit Bangladeshi mobile wallet number."
+        },
+        "trxId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "pattern": "^[A-Za-z0-9]{6,20}$",
+          "description": "bKash or Rocket Transaction ID."
+        },
+        "amountBdt": {
+          "type": "integer",
+          "description": "Paid amount in BDT matching the post price."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "refunded"],
+          "description": "Verification status of the purchase."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server purchase timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "userEmail",
+        "userName",
+        "postId",
+        "postTitle",
+        "method",
+        "senderPhone",
+        "trxId",
+        "amountBdt",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized co-admin accounts."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Global site settings including the admin-controlled homepage feature image."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Blog post categories."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/BlogPost" },
+      "description": "Public blog post metadata and free preview content."
+    },
+    "/posts/{postId}/premium/{docId}": {
+      "schema": { "$ref": "#/entities/PremiumPostContent" },
+      "description": "Paywall-protected locked article content."
+    },
+    "/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Reader unlock receipts via bKash and Rocket."
+    }
+  }
+}

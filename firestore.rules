@@ -1,0 +1,262 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'aifamily.computer.tangail@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Entity Validation Blueprints
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'addedBy', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128 &&
+        data.addedBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+          'featureImageUrl', 'featureKicker', 'featureTitle', 'featureSubtitle',
+          'featurePostId', 'bkashNumber', 'rocketNumber', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'featureImageUrl', 'featureKicker', 'featureTitle', 'featureSubtitle',
+          'featurePostId', 'bkashNumber', 'rocketNumber', 'updatedAt'
+        ]) &&
+        data.featureImageUrl is string && data.featureImageUrl.size() >= 1 && data.featureImageUrl.size() <= 500 &&
+        data.featureKicker is string && data.featureKicker.size() >= 1 && data.featureKicker.size() <= 120 &&
+        data.featureTitle is string && data.featureTitle.size() >= 1 && data.featureTitle.size() <= 180 &&
+        data.featureSubtitle is string && data.featureSubtitle.size() >= 1 && data.featureSubtitle.size() <= 400 &&
+        data.featurePostId is string && data.featurePostId.size() <= 128 &&
+        data.featurePostId.matches('^[a-zA-Z0-9_\\-]*$') &&
+        data.bkashNumber is string && data.bkashNumber.size() >= 11 && data.bkashNumber.size() <= 15 &&
+        data.bkashNumber.matches('^01[3-9][0-9]{8}$') &&
+        data.rocketNumber is string && data.rocketNumber.size() >= 11 && data.rocketNumber.size() <= 15 &&
+        data.rocketNumber.matches('^01[3-9][0-9]{8,9}$') &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'description', 'orderIndex', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'slug', 'description', 'orderIndex', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 60 &&
+        data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.description is string && data.description.size() <= 240 &&
+        data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBlogPost(data) {
+      return data.keys().hasAll([
+          'title', 'slug', 'categoryId', 'categoryName', 'excerpt', 'coverImage',
+          'freeContent', 'isPaywalled', 'priceBdt', 'isPopular', 'isPublished',
+          'authorName', 'readTimeMinutes', 'publishedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'slug', 'categoryId', 'categoryName', 'excerpt', 'coverImage',
+          'freeContent', 'isPaywalled', 'priceBdt', 'isPopular', 'isPublished',
+          'authorName', 'readTimeMinutes', 'publishedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 180 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 180 &&
+        data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128 &&
+        data.categoryId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 60 &&
+        data.excerpt is string && data.excerpt.size() >= 10 && data.excerpt.size() <= 400 &&
+        data.coverImage is string && data.coverImage.size() >= 1 && data.coverImage.size() <= 500 &&
+        data.freeContent is string && data.freeContent.size() >= 20 && data.freeContent.size() <= 25000 &&
+        data.isPaywalled is bool &&
+        data.priceBdt is int && data.priceBdt >= 0 && data.priceBdt <= 10000 &&
+        data.isPopular is bool &&
+        data.isPublished is bool &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+        data.readTimeMinutes is int && data.readTimeMinutes >= 1 && data.readTimeMinutes <= 120 &&
+        data.publishedAt is string && data.publishedAt.size() >= 4 && data.publishedAt.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPremiumContent(data) {
+      return data.keys().hasAll(['lockedContent', 'updatedAt']) &&
+        data.keys().hasOnly(['lockedContent', 'updatedAt']) &&
+        data.lockedContent is string && data.lockedContent.size() <= 40000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPurchase(data) {
+      return data.keys().hasAll([
+          'userId', 'userEmail', 'userName', 'postId', 'postTitle',
+          'method', 'senderPhone', 'trxId', 'amountBdt', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'userEmail', 'userName', 'postId', 'postTitle',
+          'method', 'senderPhone', 'trxId', 'amountBdt', 'status', 'createdAt'
+        ]) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 160 &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+        data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+        data.postId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.postTitle is string && data.postTitle.size() >= 1 && data.postTitle.size() <= 180 &&
+        data.method in ['bkash', 'rocket'] &&
+        data.senderPhone is string && data.senderPhone.size() >= 11 && data.senderPhone.size() <= 15 &&
+        data.senderPhone.matches('^01[3-9][0-9]{8}$') &&
+        data.trxId is string && data.trxId.size() >= 6 && data.trxId.size() <= 20 &&
+        data.trxId.matches('^[A-Za-z0-9]{6,20}$') &&
+        data.amountBdt is int && data.amountBdt >= 1 && data.amountBdt <= 10000 &&
+        data.status in ['completed', 'refunded'] &&
+        data.createdAt is timestamp;
+    }
+
+    function hasCompletedPurchase(postId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/purchases/$(request.auth.uid + '_' + postId)) &&
+        get(/databases/$(database)/documents/purchases/$(request.auth.uid + '_' + postId)).data.status == 'completed';
+    }
+
+    // Connection test doc
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Co-admin registry
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdminUser(incoming()) &&
+        incoming().addedBy == request.auth.uid && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // Homepage Feature Image & Payment Wallet Settings
+    match /siteSettings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'homepage' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(settingId) && isValidSiteSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(settingId) && isValidSiteSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'featureImageUrl', 'featureKicker', 'featureTitle', 'featureSubtitle',
+          'featurePostId', 'bkashNumber', 'rocketNumber', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // Blog Categories
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if existing().orderIndex >= 0;
+      allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'slug', 'description', 'orderIndex', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    // Public Blog Posts (free preview + metadata)
+    match /posts/{postId} {
+      allow get: if isValidId(postId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isAdmin();
+      allow create: if isAdmin() && isValidId(postId) && isValidBlogPost(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/categories/$(incoming().categoryId));
+      allow update: if isAdmin() && isValidId(postId) && isValidBlogPost(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/categories/$(incoming().categoryId)) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'slug', 'categoryId', 'categoryName', 'excerpt', 'coverImage',
+          'freeContent', 'isPaywalled', 'priceBdt', 'isPopular', 'isPublished',
+          'authorName', 'readTimeMinutes', 'publishedAt', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(postId);
+
+      // Paywall-protected continuation text
+      match /premium/{docId} {
+        allow get: if isValidId(postId) && isValidId(docId) && docId == 'content' && (
+          isAdmin() || (
+            exists(/databases/$(database)/documents/posts/$(postId)) &&
+            get(/databases/$(database)/documents/posts/$(postId)).data.isPublished == true && (
+              get(/databases/$(database)/documents/posts/$(postId)).data.isPaywalled == false ||
+              hasCompletedPurchase(postId)
+            )
+          )
+        );
+        allow list: if isAdmin();
+        allow create: if isAdmin() && isValidId(postId) && isValidId(docId) && docId == 'content' &&
+          isValidPremiumContent(incoming()) && incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/posts/$(postId));
+        allow update: if isAdmin() && isValidId(postId) && isValidId(docId) && docId == 'content' &&
+          isValidPremiumContent(incoming()) && incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['lockedContent', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(postId) && isValidId(docId);
+      }
+    }
+
+    // bKash & Rocket Paywall Purchases
+    match /purchases/{purchaseId} {
+      allow get: if isValidId(purchaseId) && (
+        isAdmin() || (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(purchaseId) && isValidPurchase(incoming()) &&
+        purchaseId == (request.auth.uid + '_' + incoming().postId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'completed' &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/posts/$(incoming().postId)) &&
+        get(/databases/$(database)/documents/posts/$(incoming().postId)).data.isPublished == true &&
+        get(/databases/$(database)/documents/posts/$(incoming().postId)).data.isPaywalled == true &&
+        incoming().amountBdt == get(/databases/$(database)/documents/posts/$(incoming().postId)).data.priceBdt;
+      allow update: if isAdmin() && isValidId(purchaseId) && isValidPurchase(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().postId == existing().postId &&
+        incoming().amountBdt == existing().amountBdt &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isAdmin() && isValidId(purchaseId);
+    }
+  }
+}
