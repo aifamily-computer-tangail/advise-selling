@@ -36,6 +36,7 @@ import {
   BlogPost,
   Category,
   PurchaseRecord,
+  PurchaseStatus,
   SiteSettings,
 } from '../types/blog';
 import { EDITORIAL_IMAGE_PRESETS } from '../data/starterData';
@@ -76,7 +77,15 @@ export function AdminDashboard({
   onRefreshData,
   onSeedDatabase,
 }: AdminDashboardProps) {
-  const { user, isAdmin, signInWithGoogle } = useAuth();
+  const {
+    user,
+    isAdmin,
+    signingIn,
+    authError,
+    signInWithGoogle,
+    switchAccount,
+    signOut,
+  } = useAuth();
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
@@ -103,9 +112,9 @@ export function AdminDashboard({
   const [postPriceBdt, setPostPriceBdt] = useState(120);
   const [postIsPopular, setPostIsPopular] = useState(false);
   const [postIsPublished, setPostIsPublished] = useState(true);
-  const [postAuthorName, setPostAuthorName] = useState('Editorial Desk');
+  const [postAuthorName, setPostAuthorName] = useState('M Shahid Islam');
   const [postReadTime, setPostReadTime] = useState(7);
-  const [postPublishedAt, setPostPublishedAt] = useState('December 16, 2026');
+  const [postPublishedAt, setPostPublishedAt] = useState('১৬ ডিসেম্বর ২০২৬');
   const [savingPost, setSavingPost] = useState(false);
 
   // Category Form State
@@ -119,6 +128,8 @@ export function AdminDashboard({
   // Payments Ledger State
   const [allPurchases, setAllPurchases] = useState<PurchaseRecord[]>([]);
   const [loadingPurchases, setLoadingPurchases] = useState(false);
+  const [purchaseFilter, setPurchaseFilter] = useState<'all' | PurchaseStatus>('all');
+  const [updatingPurchaseId, setUpdatingPurchaseId] = useState<string | null>(null);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -157,7 +168,7 @@ export function AdminDashboard({
   };
 
   useEffect(() => {
-    if (isAdmin && activeTab === 'payments') {
+    if (isAdmin) {
       void loadAllPurchases();
     }
   }, [isAdmin, activeTab]);
@@ -165,6 +176,10 @@ export function AdminDashboard({
   const revenueStats = useMemo(() => {
     return allPurchases.reduce(
       (acc, p) => {
+        if (p.status === 'pending') {
+          acc.pendingCount += 1;
+          return acc;
+        }
         if (p.status !== 'completed') return acc;
         acc.total += p.amountBdt;
         acc.count += 1;
@@ -172,9 +187,14 @@ export function AdminDashboard({
         if (p.method === 'rocket') acc.rocket += p.amountBdt;
         return acc;
       },
-      { total: 0, bkash: 0, rocket: 0, count: 0 }
+      { total: 0, bkash: 0, rocket: 0, count: 0, pendingCount: 0 }
     );
   }, [allPurchases]);
+
+  const filteredPurchases = useMemo(() => {
+    if (purchaseFilter === 'all') return allPurchases;
+    return allPurchases.filter((p) => p.status === purchaseFilter);
+  }, [allPurchases, purchaseFilter]);
 
   const showToast = (msg: string) => {
     setErrorNotice(null);
@@ -187,10 +207,10 @@ export function AdminDashboard({
     setErrorNotice(null);
     try {
       await onSeedDatabase();
-      showToast('Starter journal, categories, and feature image published to Firestore.');
+      showToast('৯টি বাংলা নিবন্ধ, বিভাগ ও ফিচার ছবি ডাটাবেসে প্রকাশিত হয়েছে।');
     } catch (err) {
       setErrorNotice(
-        err instanceof Error ? err.message : 'Failed to initialize database.'
+        err instanceof Error ? err.message : 'ডাটাবেসে তথ্য প্রকাশ করা যায়নি।'
       );
     } finally {
       setSeeding(false);
@@ -202,11 +222,11 @@ export function AdminDashboard({
     setErrorNotice(null);
 
     if (!BD_PHONE_REGEX.test(featureForm.bkashNumber.trim())) {
-      setErrorNotice('bKash number must be an 11-digit BD mobile number (01XXXXXXXXX).');
+      setErrorNotice('বিকাশ নম্বরটি সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর হতে হবে (01XXXXXXXXX)।');
       return;
     }
     if (!BD_ROCKET_REGEX.test(featureForm.rocketNumber.trim())) {
-      setErrorNotice('Rocket number must be an 11–12 digit BD number (01XXXXXXXXX).');
+      setErrorNotice('রকেট নম্বরটি ১১–১২ সংখ্যার সঠিক নম্বর হতে হবে (01XXXXXXXXX)।');
       return;
     }
 
@@ -223,7 +243,7 @@ export function AdminDashboard({
         updatedAt: serverTimestamp(),
       });
       await onRefreshData();
-      showToast('Homepage Feature Image and payment settings saved.');
+      showToast('হোমপেজের ফিচার ছবি ও পেমেন্ট ওয়ালেট সংরক্ষিত হয়েছে।');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'siteSettings/homepage');
     } finally {
@@ -244,9 +264,9 @@ export function AdminDashboard({
     setPostPriceBdt(120);
     setPostIsPopular(false);
     setPostIsPublished(true);
-    setPostAuthorName(user?.displayName || 'Editorial Desk');
+    setPostAuthorName('M Shahid Islam');
     setPostReadTime(6);
-    setPostPublishedAt('December 16, 2026');
+    setPostPublishedAt('১৬ ডিসেম্বর ২০২৬');
     setShowPostForm(true);
   };
 
@@ -289,29 +309,30 @@ export function AdminDashboard({
 
     const matchedCat = categories.find((c) => c.id === postCategoryId);
     if (!matchedCat) {
-      setErrorNotice('Please create or select a category first.');
+      setErrorNotice('প্রথমে একটি বিভাগ নির্বাচন বা তৈরি করুন।');
       return;
     }
 
     const cleanTitle = postTitle.trim();
-    const cleanSlug = slugify(postSlug || cleanTitle);
+    const asciiSlug = slugify(postSlug || cleanTitle);
+    const cleanSlug = asciiSlug || `post-${Date.now().toString(36)}`;
     const cleanFree = postFreeContent.trim();
     const cleanExcerpt = postExcerpt.trim();
 
     if (cleanTitle.length < 3) {
-      setErrorNotice('Post title must be at least 3 characters.');
+      setErrorNotice('নিবন্ধের শিরোনাম অন্তত ৩ অক্ষরের হতে হবে।');
       return;
     }
     if (cleanExcerpt.length < 10) {
-      setErrorNotice('Excerpt must be at least 10 characters.');
+      setErrorNotice('সারসংক্ষেপ অন্তত ১০ অক্ষরের হতে হবে।');
       return;
     }
     if (cleanFree.length < 20) {
-      setErrorNotice('Free preview content must be at least 20 characters.');
+      setErrorNotice('বিনামূল্যে পড়ার প্রিভিউ অংশ অন্তত ২০ অক্ষরের হতে হবে।');
       return;
     }
     if (postIsPaywalled && (postPriceBdt < 1 || postPriceBdt > 10000)) {
-      setErrorNotice('Paywall price must be between ৳1 and ৳10,000.');
+      setErrorNotice('পেওয়াল মূল্য ৳১ থেকে ৳১০,০০০ টাকার মধ্যে হতে হবে।');
       return;
     }
 
@@ -329,7 +350,7 @@ export function AdminDashboard({
 
       const basePayload = {
         title: cleanTitle.slice(0, 180),
-        slug: cleanSlug || `post-${Date.now()}`,
+        slug: cleanSlug,
         categoryId: matchedCat.id,
         categoryName: matchedCat.name,
         excerpt: cleanExcerpt.slice(0, 400),
@@ -339,9 +360,9 @@ export function AdminDashboard({
         priceBdt: postIsPaywalled ? Math.round(postPriceBdt) : 0,
         isPopular: postIsPopular,
         isPublished: postIsPublished,
-        authorName: postAuthorName.trim().slice(0, 100) || 'Editorial Desk',
+        authorName: postAuthorName.trim().slice(0, 100) || 'M Shahid Islam',
         readTimeMinutes: Math.max(1, Math.min(120, Math.round(postReadTime))),
-        publishedAt: postPublishedAt.trim().slice(0, 40) || 'December 16, 2026',
+        publishedAt: postPublishedAt.trim().slice(0, 40) || '১৬ ডিসেম্বর ২০২৬',
         updatedAt: serverTimestamp(),
       };
 
@@ -363,7 +384,7 @@ export function AdminDashboard({
       setShowPostForm(false);
       setEditingPostId(null);
       await onRefreshData();
-      showToast(editingPostId ? 'Post updated.' : 'New post published.');
+      showToast(editingPostId ? 'নিবন্ধ হালনাগাদ হয়েছে।' : 'নতুন নিবন্ধ প্রকাশিত হয়েছে।');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'posts');
     } finally {
@@ -393,7 +414,7 @@ export function AdminDashboard({
       batch.delete(doc(db, 'posts', post.id));
       await batch.commit();
       await onRefreshData();
-      showToast(`Deleted "${post.title}".`);
+      showToast(`"${post.title}" মুছে ফেলা হয়েছে।`);
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `posts/${post.id}`);
     }
@@ -404,9 +425,9 @@ export function AdminDashboard({
     setErrorNotice(null);
 
     const cleanName = catName.trim();
-    const cleanSlug = slugify(catSlug || cleanName);
-    if (!cleanName || !cleanSlug) {
-      setErrorNotice('Category name is required.');
+    const cleanSlug = slugify(catSlug || cleanName) || `cat-${Date.now().toString(36)}`;
+    if (!cleanName) {
+      setErrorNotice('বিভাগের নাম দেওয়া আবশ্যক।');
       return;
     }
 
@@ -442,7 +463,7 @@ export function AdminDashboard({
       setCatDesc('');
       setCatOrder(categories.length + 1);
       await onRefreshData();
-      showToast(editingCatId ? 'Category updated.' : 'Category created.');
+      showToast(editingCatId ? 'বিভাগ হালনাগাদ হয়েছে।' : 'নতুন বিভাগ তৈরি হয়েছে।');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'categories');
     } finally {
@@ -454,33 +475,47 @@ export function AdminDashboard({
     const inUse = posts.some((p) => p.categoryId === cat.id);
     if (inUse) {
       setErrorNotice(
-        `Cannot delete "${cat.name}" while posts are assigned to it.`
+        `"${cat.name}" বিভাগে এখনো নিবন্ধ রয়েছে, তাই এটি মুছে ফেলা যাবে না।`
       );
       return;
     }
     try {
       await deleteDoc(doc(db, 'categories', cat.id));
       await onRefreshData();
-      showToast(`Deleted category "${cat.name}".`);
+      showToast(`"${cat.name}" বিভাগটি মুছে ফেলা হয়েছে।`);
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `categories/${cat.id}`);
     }
   };
 
-  const handleTogglePurchaseStatus = async (purchase: PurchaseRecord) => {
-    const nextStatus = purchase.status === 'completed' ? 'refunded' : 'completed';
+  const handleUpdatePurchaseStatus = async (
+    purchase: PurchaseRecord,
+    nextStatus: PurchaseStatus
+  ) => {
+    setUpdatingPurchaseId(purchase.id);
+    setErrorNotice(null);
     try {
       await updateDoc(doc(db, 'purchases', purchase.id), {
         status: nextStatus,
       });
       await loadAllPurchases();
-      showToast(`Purchase ${purchase.trxId} marked ${nextStatus}.`);
+      showToast(
+        `লেনদেন ${purchase.trxId} এখন "${
+          nextStatus === 'completed'
+            ? 'যাচাইকৃত ও আনলকড'
+            : nextStatus === 'pending'
+            ? 'অপেক্ষমাণ'
+            : 'বাতিল / রিফান্ডেড'
+        }" হিসেবে সংরক্ষিত।`
+      );
     } catch (error) {
       handleFirestoreError(
         error,
         OperationType.UPDATE,
         `purchases/${purchase.id}`
       );
+    } finally {
+      setUpdatingPurchaseId(null);
     }
   };
 
@@ -494,43 +529,60 @@ export function AdminDashboard({
           className="inline-flex items-center gap-2 text-sm font-medium text-[#4A594B] hover:text-[#143D1B] mb-8 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Journal</span>
+          <span>জার্নালে ফিরুন</span>
         </button>
 
         <div className="bg-white border border-[#C2CFC0] p-8">
-          <p className="text-xs uppercase tracking-[0.18em] text-[#647465] mb-2">
-            Editorial Backend
+          <p className="text-xs tracking-wide text-[#647465] mb-2">
+            সম্পাদকীয় ব্যাকএন্ড
           </p>
           <h1 className="font-display text-3xl font-semibold text-[#143D1B] mb-3">
-            Admin Studio Access
+            অ্যাডমিন স্টুডিও অ্যাক্সেস
           </h1>
 
           {!user ? (
             <>
               <p className="text-sm text-[#4A594B] leading-relaxed mb-6">
-                Sign in with your administrator Google account to manage the
-                homepage feature image, publish paywalled essays, organize
-                categories, and verify bKash &amp; Rocket payments.
+                হোমপেজের ফিচার ছবি পরিবর্তন, পেওয়ালসহ নিবন্ধ প্রকাশ, বিভাগ
+                ব্যবস্থাপনা এবং বিকাশ ও রকেট পেমেন্ট যাচাই করতে আপনার
+                অ্যাডমিন গুগল অ্যাকাউন্ট দিয়ে সাইন ইন করুন।
               </p>
+              {authError && (
+                <div
+                  role="alert"
+                  className="mb-5 p-3.5 bg-[#FFF6F6] border border-[#C4121A]/30 text-xs text-[#C4121A] leading-relaxed"
+                >
+                  {authError}
+                </div>
+              )}
               <button
                 type="button"
+                disabled={signingIn}
                 onClick={() => void signInWithGoogle()}
-                className="w-full py-3 px-5 bg-[#143D1B] text-white text-sm font-medium hover:bg-[#C4121A] transition-colors cursor-pointer"
+                className="w-full py-3 px-5 bg-[#143D1B] text-white text-sm font-medium hover:bg-[#C4121A] disabled:opacity-60 transition-colors cursor-pointer"
               >
-                Sign In with Google
+                {signingIn ? 'সাইন ইন হচ্ছে...' : 'গুগল দিয়ে সাইন ইন করুন'}
               </button>
             </>
           ) : (
             <div className="space-y-4">
               <p className="text-sm text-[#4A594B] leading-relaxed">
-                You are currently signed in as{' '}
-                <strong className="text-[#143D1B]">{user.email}</strong>, which
-                does not have editorial admin permissions. Sign in as{' '}
+                আপনি বর্তমানে{' '}
+                <strong className="text-[#143D1B]">{user.email}</strong> হিসেবে
+                সাইন ইন করেছেন, যা অ্যাডমিন অনুমোদিত নয়। সাইট পরিচালনা করতে{' '}
                 <span className="font-mono text-xs text-[#143D1B]">
                   {BOOTSTRAPPED_ADMIN_EMAIL}
                 </span>{' '}
-                to manage the publication.
+                অ্যাকাউন্ট দিয়ে সাইন ইন করুন।
               </p>
+              {authError && (
+                <div
+                  role="alert"
+                  className="p-3.5 bg-[#FFF6F6] border border-[#C4121A]/30 text-xs text-[#C4121A] leading-relaxed"
+                >
+                  {authError}
+                </div>
+              )}
               <div className="p-3 bg-[#FAFBF9] border border-[#D9E2D7] flex items-center justify-between gap-2 text-xs">
                 <span className="font-mono text-[#4A594B] truncate">
                   UID: {user.uid}
@@ -547,23 +599,42 @@ export function AdminDashboard({
                   {copiedUid ? (
                     <>
                       <Check className="w-3.5 h-3.5" />
-                      <span>Copied</span>
+                      <span>কপি হয়েছে</span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5" />
-                      <span>Copy UID</span>
+                      <span>UID কপি করুন</span>
                     </>
                   )}
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={onBackToBlog}
-                className="px-5 py-2.5 border border-[#143D1B] text-sm font-medium text-[#143D1B] hover:bg-[#143D1B] hover:text-white transition-colors cursor-pointer"
-              >
-                Return to Journal
-              </button>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => void switchAccount()}
+                  className="px-5 py-2.5 bg-[#143D1B] text-white text-sm font-medium hover:bg-[#C4121A] disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  {signingIn
+                    ? 'সাইন ইন হচ্ছে...'
+                    : 'অন্য গুগল অ্যাকাউন্ট দিয়ে সাইন ইন করুন'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className="px-4 py-2.5 border border-[#C4121A]/40 text-sm font-medium text-[#C4121A] hover:bg-[#FFF6F6] transition-colors cursor-pointer"
+                >
+                  সাইন আউট
+                </button>
+                <button
+                  type="button"
+                  onClick={onBackToBlog}
+                  className="px-5 py-2.5 border border-[#143D1B] text-sm font-medium text-[#143D1B] hover:bg-[#143D1B] hover:text-white transition-colors cursor-pointer"
+                >
+                  জার্নালে ফিরে যান
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -582,10 +653,10 @@ export function AdminDashboard({
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4A594B] hover:text-[#143D1B] mb-2 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>View Live Blog</span>
+            <span>লাইভ ব্লগে ফিরুন</span>
           </button>
           <h1 className="font-display text-3xl font-semibold text-[#143D1B]">
-            Admin Editorial Studio
+            অ্যাডমিন এডিটোরিয়াল স্টুডিও
           </h1>
         </div>
 
@@ -599,10 +670,10 @@ export function AdminDashboard({
             <RefreshCw className={`w-4 h-4 ${seeding ? 'animate-spin' : ''}`} />
             <span>
               {seeding
-                ? 'Syncing...'
+                ? 'সংযুক্ত হচ্ছে...'
                 : isLiveFirestore
-                ? 'Load Money & Business Starter Pack'
-                : 'Publish Starter Archive to Database'}
+                ? '৯টি বাংলা ডিজিটাল ব্যবসা নিবন্ধ রিসেট/লোড করুন'
+                : '৯টি বাংলা নিবন্ধ ডাটাবেসে প্রকাশ করুন'}
             </span>
           </button>
           <button
@@ -614,7 +685,7 @@ export function AdminDashboard({
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#143D1B] text-white text-sm font-medium hover:bg-[#C4121A] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>New Essay</span>
+            <span>নতুন নিবন্ধ</span>
           </button>
         </div>
       </div>
@@ -634,15 +705,21 @@ export function AdminDashboard({
       {/* Workspace Tabs */}
       <div
         role="tablist"
-        aria-label="Admin sections"
+        aria-label="অ্যাডমিন বিভাগসমূহ"
         className="flex flex-wrap items-center gap-2 py-6 border-b border-[#D9E2D7]"
       >
         {(
           [
-            { id: 'feature', label: 'Feature Image & Wallets' },
-            { id: 'posts', label: `Posts & Paywall (${posts.length})` },
-            { id: 'categories', label: `Categories (${categories.length})` },
-            { id: 'payments', label: 'bKash & Rocket Ledger' },
+            { id: 'feature', label: 'ফিচার ছবি ও ওয়ালেট' },
+            { id: 'posts', label: `নিবন্ধ ও পেওয়াল (${posts.length})` },
+            { id: 'categories', label: `বিভাগসমূহ (${categories.length})` },
+            {
+              id: 'payments',
+              label:
+                revenueStats.pendingCount > 0
+                  ? `বিকাশ ও রকেট লেনদেন (${revenueStats.pendingCount} অপেক্ষমাণ)`
+                  : 'বিকাশ ও রকেট লেনদেন',
+            },
           ] as const
         ).map((tab) => (
           <button
@@ -671,18 +748,18 @@ export function AdminDashboard({
           >
             <div>
               <h2 className="font-display text-xl font-semibold text-[#143D1B] mb-1">
-                Homepage Feature Image Control
+                হোমপেজের ফিচার ছবি নিয়ন্ত্রণ
               </h2>
               <p className="text-xs text-[#647465]">
-                Select a curated editorial plate or enter any image URL to update
-                the homepage banner immediately.
+                বাছাইকৃত ছবি থেকে একটি নির্বাচন করুন অথবা যেকোনো ছবির URL বসিয়ে
+                হোমপেজের প্রধান ব্যানার তাৎক্ষণিক পরিবর্তন করুন।
               </p>
             </div>
 
             {/* Preset Gallery Picker */}
             <div>
               <p className="text-xs font-medium text-[#143D1B] mb-2">
-                Curated Editorial Plates
+                বাছাইকৃত সম্পাদকীয় ছবি
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 {EDITORIAL_IMAGE_PRESETS.map((preset) => {
@@ -724,7 +801,7 @@ export function AdminDashboard({
                 htmlFor="feature-url"
                 className="block text-xs font-medium text-[#143D1B] mb-1.5"
               >
-                Feature Image URL or Asset Path
+                ফিচার ছবির URL বা পাথ
               </label>
               <input
                 id="feature-url"
@@ -747,7 +824,7 @@ export function AdminDashboard({
                   htmlFor="feature-kicker"
                   className="block text-xs font-medium text-[#143D1B] mb-1.5"
                 >
-                  Editorial Kicker
+                  শীর্ষ পরিচিতি (Kicker)
                 </label>
                 <input
                   id="feature-kicker"
@@ -769,7 +846,7 @@ export function AdminDashboard({
                   htmlFor="feature-post-link"
                   className="block text-xs font-medium text-[#143D1B] mb-1.5"
                 >
-                  Linked Featured Essay
+                  সংযুক্ত প্রধান নিবন্ধ
                 </label>
                 <select
                   id="feature-post-link"
@@ -782,7 +859,7 @@ export function AdminDashboard({
                   }
                   className="w-full px-3.5 py-2.5 bg-[#FAFBF9] border border-[#C2CFC0] text-sm text-[#143D1B]"
                 >
-                  <option value="">None (Scroll to Archive)</option>
+                  <option value="">কোনোটিই নয় (নিবন্ধ সংগ্রহে যাবে)</option>
                   {posts.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.title}
@@ -797,7 +874,7 @@ export function AdminDashboard({
                 htmlFor="feature-title"
                 className="block text-xs font-medium text-[#143D1B] mb-1.5"
               >
-                Feature Headline
+                প্রধান শিরোনাম
               </label>
               <input
                 id="feature-title"
@@ -819,7 +896,7 @@ export function AdminDashboard({
                 htmlFor="feature-subtitle"
                 className="block text-xs font-medium text-[#143D1B] mb-1.5"
               >
-                Feature Deck / Subtitle
+                উপ-শিরোনাম / বিবরণ
               </label>
               <textarea
                 id="feature-subtitle"
@@ -842,7 +919,7 @@ export function AdminDashboard({
                   htmlFor="bkash-number"
                   className="block text-xs font-medium text-[#E2136E] mb-1.5"
                 >
-                  bKash Receiving Number
+                  বিকাশ গ্রহণকারী নম্বর
                 </label>
                 <input
                   id="bkash-number"
@@ -863,7 +940,7 @@ export function AdminDashboard({
                   htmlFor="rocket-number"
                   className="block text-xs font-medium text-[#8C3494] mb-1.5"
                 >
-                  Rocket Receiving Number
+                  রকেট গ্রহণকারী নম্বর
                 </label>
                 <input
                   id="rocket-number"
@@ -886,15 +963,15 @@ export function AdminDashboard({
               disabled={savingFeature}
               className="px-6 py-2.5 bg-[#143D1B] text-white text-sm font-medium hover:bg-[#C4121A] disabled:opacity-50 transition-colors cursor-pointer"
             >
-              {savingFeature ? 'Saving...' : 'Save Homepage Feature & Wallets'}
+              {savingFeature ? 'সংরক্ষণ হচ্ছে...' : 'ফিচার ছবি ও ওয়ালেট সংরক্ষণ করুন'}
             </button>
           </form>
 
           {/* Live Feature Image Preview */}
           <div className="lg:col-span-5 bg-white border border-[#D9E2D7] p-6">
-            <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-[#647465] mb-4">
+            <div className="flex items-center gap-2 text-xs tracking-wide text-[#647465] mb-4">
               <ImageIcon className="w-4 h-4" />
-              <span>Live Feature Preview</span>
+              <span>লাইভ ফিচার প্রিভিউ</span>
             </div>
             <div className="aspect-[16/9] bg-[#E6ECE4] border border-[#D9E2D7] overflow-hidden mb-4">
               <ResilientImage
@@ -904,7 +981,7 @@ export function AdminDashboard({
                 className="w-full h-full object-cover"
               />
             </div>
-            <p className="text-xs uppercase tracking-widest text-[#647465] mb-1">
+            <p className="text-xs tracking-wide text-[#647465] mb-1">
               {featureForm.featureKicker}
             </p>
             <h3 className="font-display text-2xl font-semibold text-[#143D1B] mb-2">
@@ -927,30 +1004,32 @@ export function AdminDashboard({
             >
               <div className="flex items-center justify-between border-b border-[#D9E2D7] pb-4">
                 <h2 className="font-display text-2xl font-semibold text-[#143D1B]">
-                  {editingPostId ? 'Edit Essay' : 'Compose New Essay'}
+                  {editingPostId ? 'নিবন্ধ সম্পাদনা করুন' : 'নতুন নিবন্ধ লিখুন'}
                 </h2>
                 <button
                   type="button"
                   onClick={() => setShowPostForm(false)}
                   className="text-sm text-[#4A594B] hover:text-[#143D1B] cursor-pointer"
                 >
-                  Cancel
+                  বাতিল
                 </button>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-[#143D1B] mb-1.5">
-                    Title
+                    শিরোনাম
                   </label>
                   <input
                     type="text"
                     required
                     value={postTitle}
                     onChange={(e) => {
-                      setPostTitle(e.target.value);
+                      const val = e.target.value;
+                      setPostTitle(val);
                       if (!editingPostId) {
-                        setPostSlug(slugify(e.target.value));
+                        const s = slugify(val);
+                        if (s) setPostSlug(s);
                       }
                     }}
                     className="w-full px-3.5 py-2.5 bg-[#FAFBF9] border border-[#C2CFC0] text-sm"
@@ -958,12 +1037,12 @@ export function AdminDashboard({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#143D1B] mb-1.5">
-                    URL Slug
+                    URL স্লাগ (ইংরেজি অক্ষরে, খালি রাখলে স্বয়ংক্রিয়ভাবে তৈরি হবে)
                   </label>
                   <input
                     type="text"
-                    required
                     value={postSlug}
+                    placeholder="যেমন: smart-investment-guide"
                     onChange={(e) => setPostSlug(slugify(e.target.value))}
                     className="w-full px-3.5 py-2.5 bg-[#FAFBF9] border border-[#C2CFC0] font-mono text-sm"
                   />
@@ -973,7 +1052,7 @@ export function AdminDashboard({
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-[#143D1B] mb-1.5">
-                    Category
+                    বিভাগ
                   </label>
                   <select
                     value={postCategoryId}
@@ -989,7 +1068,7 @@ export function AdminDashboard({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#143D1B] mb-1.5">
-                    Author Byline
+                    লেখকের নাম
                   </label>
                   <input
                     type="text"
@@ -1001,7 +1080,7 @@ export function AdminDashboard({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#143D1B] mb-1.5">
-                    Read Time (min)
+                    পাঠের সময় (মিনিট)
                   </label>
                   <input
                     type="number"
@@ -1015,7 +1094,7 @@ export function AdminDashboard({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#143D1B] mb-1.5">
-                    Publication Date
+                    প্রকাশের তারিখ
                   </label>
                   <input
                     type="text"
@@ -1029,7 +1108,7 @@ export function AdminDashboard({
 
               <div>
                 <label className="block text-xs font-medium text-[#143D1B] mb-1.5">
-                  Cover Image URL (or pick preset)
+                  কভার ছবির URL (অথবা নিচের ছবি থেকে বাছুন)
                 </label>
                 <div className="flex flex-wrap gap-2 mb-2">
                   {EDITORIAL_IMAGE_PRESETS.map((preset) => (
@@ -1058,7 +1137,7 @@ export function AdminDashboard({
 
               <div>
                 <label className="block text-xs font-medium text-[#143D1B] mb-1.5">
-                  Excerpt / Summary
+                  সারসংক্ষেপ
                 </label>
                 <textarea
                   rows={2}
@@ -1072,26 +1151,26 @@ export function AdminDashboard({
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div>
                   <label className="block text-xs font-medium text-[#143D1B] mb-1.5">
-                    Free Preview Portion (Visible to all readers)
+                    বিনামূল্যে পাঠযোগ্য অংশ (সবার জন্য উন্মুক্ত)
                   </label>
                   <textarea
                     rows={9}
                     required
                     value={postFreeContent}
                     onChange={(e) => setPostFreeContent(e.target.value)}
-                    placeholder="Opening paragraphs visible before the paywall..."
+                    placeholder="পেওয়ালের আগে সবাই যে অংশটি পড়তে পারবেন..."
                     className="w-full px-3.5 py-2.5 bg-[#FAFBF9] border border-[#C2CFC0] text-sm leading-relaxed"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#C4121A] mb-1.5">
-                    Locked Paywall Portion (Requires bKash / Rocket purchase)
+                    পেওয়াল লকড অংশ (বিকাশ / রকেট পেমেন্টের পর খুলবে)
                   </label>
                   <textarea
                     rows={9}
                     value={postLockedContent}
                     onChange={(e) => setPostLockedContent(e.target.value)}
-                    placeholder="Continuation unlocked after bKash or Rocket payment..."
+                    placeholder="বিকাশ বা রকেট পেমেন্ট যাচাইয়ের পর যে অংশটি আনলক হবে..."
                     className="w-full px-3.5 py-2.5 bg-[#FAFBF9] border border-[#C2CFC0] text-sm leading-relaxed"
                   />
                 </div>
@@ -1106,12 +1185,12 @@ export function AdminDashboard({
                       onChange={(e) => setPostIsPaywalled(e.target.checked)}
                       className="w-4 h-4 accent-[#C4121A]"
                     />
-                    <span>Enable Paywall</span>
+                    <span>পেওয়াল চালু রাখুন</span>
                   </label>
 
                   {postIsPaywalled && (
                     <label className="inline-flex items-center gap-2 text-sm text-[#143D1B]">
-                      <span>Price (৳ BDT):</span>
+                      <span>মূল্য (৳ টাকা):</span>
                       <input
                         type="number"
                         min={1}
@@ -1130,7 +1209,7 @@ export function AdminDashboard({
                       onChange={(e) => setPostIsPopular(e.target.checked)}
                       className="w-4 h-4 accent-[#C4121A]"
                     />
-                    <span>Highlight in Popular Carousel</span>
+                    <span>জনপ্রিয় ক্যারোসেলে দেখান</span>
                   </label>
 
                   <label className="inline-flex items-center gap-2 text-sm text-[#143D1B] cursor-pointer">
@@ -1140,7 +1219,7 @@ export function AdminDashboard({
                       onChange={(e) => setPostIsPublished(e.target.checked)}
                       className="w-4 h-4 accent-[#C4121A]"
                     />
-                    <span>Published</span>
+                    <span>প্রকাশিত</span>
                   </label>
                 </div>
 
@@ -1150,10 +1229,10 @@ export function AdminDashboard({
                   className="px-6 py-2.5 bg-[#143D1B] text-white text-sm font-medium hover:bg-[#C4121A] disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   {savingPost
-                    ? 'Saving...'
+                    ? 'সংরক্ষণ হচ্ছে...'
                     : editingPostId
-                    ? 'Update Essay'
-                    : 'Publish Essay'}
+                    ? 'নিবন্ধ আপডেট করুন'
+                    : 'নিবন্ধ প্রকাশ করুন'}
                 </button>
               </div>
             </form>
@@ -1163,13 +1242,13 @@ export function AdminDashboard({
           <div className="bg-white border border-[#D9E2D7] overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#D9E2D7] text-xs uppercase tracking-wider text-[#647465] bg-[#FAFBF9]">
-                  <th className="py-3.5 px-4 font-medium">Essay</th>
-                  <th className="py-3.5 px-4 font-medium">Category</th>
-                  <th className="py-3.5 px-4 font-medium">Paywall</th>
-                  <th className="py-3.5 px-4 font-medium">Carousel</th>
-                  <th className="py-3.5 px-4 font-medium">Status</th>
-                  <th className="py-3.5 px-4 font-medium text-right">Actions</th>
+                <tr className="border-b border-[#D9E2D7] text-xs tracking-wide text-[#647465] bg-[#FAFBF9]">
+                  <th className="py-3.5 px-4 font-medium">নিবন্ধ</th>
+                  <th className="py-3.5 px-4 font-medium">বিভাগ</th>
+                  <th className="py-3.5 px-4 font-medium">পেওয়াল</th>
+                  <th className="py-3.5 px-4 font-medium">ক্যারোসেল</th>
+                  <th className="py-3.5 px-4 font-medium">অবস্থা</th>
+                  <th className="py-3.5 px-4 font-medium text-right">ব্যবস্থাপনা</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E6ECE4] text-sm">
@@ -1191,7 +1270,7 @@ export function AdminDashboard({
                           ৳{post.priceBdt}
                         </span>
                       ) : (
-                        <span className="text-[#4A594B]">Free</span>
+                        <span className="text-[#4A594B]">বিনামূল্যে</span>
                       )}
                     </td>
                     <td className="py-4 px-4">
@@ -1207,7 +1286,7 @@ export function AdminDashboard({
                           className="w-3.5 h-3.5"
                           fill={post.isPopular ? 'currentColor' : 'none'}
                         />
-                        <span>{post.isPopular ? 'Popular' : 'Standard'}</span>
+                        <span>{post.isPopular ? 'জনপ্রিয়' : 'সাধারণ'}</span>
                       </button>
                     </td>
                     <td className="py-4 px-4">
@@ -1221,7 +1300,7 @@ export function AdminDashboard({
                           post.isPublished ? 'text-[#143D1B]' : 'text-[#647465]'
                         }`}
                       >
-                        {post.isPublished ? 'Published' : 'Draft'}
+                        {post.isPublished ? 'প্রকাশিত' : 'খসড়া'}
                       </button>
                     </td>
                     <td className="py-4 px-4 text-right">
@@ -1229,7 +1308,7 @@ export function AdminDashboard({
                         <button
                           type="button"
                           onClick={() => void openEditPostForm(post)}
-                          aria-label={`Edit ${post.title}`}
+                          aria-label={`${post.title} সম্পাদনা করুন`}
                           className="p-2 border border-[#C2CFC0] text-[#143D1B] hover:border-[#143D1B] cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
@@ -1238,7 +1317,7 @@ export function AdminDashboard({
                           <button
                             type="button"
                             onClick={() => void handleDeletePost(post)}
-                            aria-label={`Delete ${post.title}`}
+                            aria-label={`${post.title} মুছে ফেলুন`}
                             className="p-2 border border-[#C2CFC0] text-[#C4121A] hover:border-[#C4121A] cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1262,40 +1341,44 @@ export function AdminDashboard({
             className="lg:col-span-5 bg-white border border-[#D9E2D7] p-6 space-y-4"
           >
             <h2 className="font-display text-xl font-semibold text-[#143D1B]">
-              {editingCatId ? 'Edit Category' : 'Add Category'}
+              {editingCatId ? 'বিভাগ সম্পাদনা করুন' : 'নতুন বিভাগ যোগ করুন'}
             </h2>
             <div>
               <label className="block text-xs font-medium text-[#143D1B] mb-1.5">
-                Category Name
+                বিভাগের নাম
               </label>
               <input
                 type="text"
                 required
                 value={catName}
                 onChange={(e) => {
-                  setCatName(e.target.value);
-                  if (!editingCatId) setCatSlug(slugify(e.target.value));
+                  const val = e.target.value;
+                  setCatName(val);
+                  if (!editingCatId) {
+                    const s = slugify(val);
+                    if (s) setCatSlug(s);
+                  }
                 }}
-                placeholder="e.g. Corporate Finance"
+                placeholder="যেমন: কর্পোরেট ফাইন্যান্স"
                 className="w-full px-3.5 py-2.5 bg-[#FAFBF9] border border-[#C2CFC0] text-sm"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-[#143D1B] mb-1.5">
-                  Slug
+                  স্লাগ (ইংরেজিতে)
                 </label>
                 <input
                   type="text"
-                  required
                   value={catSlug}
+                  placeholder="corporate-finance"
                   onChange={(e) => setCatSlug(slugify(e.target.value))}
                   className="w-full px-3.5 py-2.5 bg-[#FAFBF9] border border-[#C2CFC0] font-mono text-sm"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#143D1B] mb-1.5">
-                  Sort Order
+                  ক্রম (Sort Order)
                 </label>
                 <input
                   type="number"
@@ -1309,7 +1392,7 @@ export function AdminDashboard({
             </div>
             <div>
               <label className="block text-xs font-medium text-[#143D1B] mb-1.5">
-                Description
+                বিবরণ
               </label>
               <textarea
                 rows={2}
@@ -1325,10 +1408,10 @@ export function AdminDashboard({
                 className="px-5 py-2.5 bg-[#143D1B] text-white text-sm font-medium hover:bg-[#C4121A] disabled:opacity-50 transition-colors cursor-pointer"
               >
                 {savingCat
-                  ? 'Saving...'
+                  ? 'সংরক্ষণ হচ্ছে...'
                   : editingCatId
-                  ? 'Update Category'
-                  : 'Create Category'}
+                  ? 'বিভাগ আপডেট করুন'
+                  : 'বিভাগ তৈরি করুন'}
               </button>
               {editingCatId && (
                 <button
@@ -1341,7 +1424,7 @@ export function AdminDashboard({
                   }}
                   className="text-sm text-[#4A594B] hover:text-[#143D1B] cursor-pointer"
                 >
-                  Cancel
+                  বাতিল
                 </button>
               )}
             </div>
@@ -1383,7 +1466,7 @@ export function AdminDashboard({
                         setCatOrder(cat.orderIndex);
                       }}
                       className="p-2 border border-[#C2CFC0] text-[#143D1B] hover:border-[#143D1B] cursor-pointer"
-                      aria-label={`Edit ${cat.name}`}
+                      aria-label={`${cat.name} সম্পাদনা করুন`}
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                     </button>
@@ -1391,7 +1474,7 @@ export function AdminDashboard({
                       type="button"
                       onClick={() => void handleDeleteCategory(cat)}
                       className="p-2 border border-[#C2CFC0] text-[#C4121A] hover:border-[#C4121A] cursor-pointer"
-                      aria-label={`Delete ${cat.name}`}
+                      aria-label={`${cat.name} মুছে ফেলুন`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1406,17 +1489,27 @@ export function AdminDashboard({
       {/* TAB 4: BKASH & ROCKET TRANSACTIONS */}
       {activeTab === 'payments' && (
         <div className="py-8 space-y-6">
-          {/* Revenue Summary */}
+          {/* Revenue & Verification Summary */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white border border-[#D9E2D7] p-5">
-              <p className="text-xs text-[#647465] mb-1">Total Paywall Revenue</p>
+              <p className="text-xs text-[#C4121A] font-medium mb-1">
+                অপেক্ষমাণ যাচাই (Pending)
+              </p>
+              <p className="font-mono text-2xl font-semibold tabular-nums text-[#C4121A]">
+                {revenueStats.pendingCount}
+              </p>
+            </div>
+            <div className="bg-white border border-[#D9E2D7] p-5">
+              <p className="text-xs text-[#647465] mb-1">
+                মোট যাচাইকৃত আয় ({revenueStats.count}টি)
+              </p>
               <p className="font-mono text-2xl font-semibold tabular-nums text-[#143D1B]">
                 ৳{revenueStats.total}
               </p>
             </div>
             <div className="bg-white border border-[#D9E2D7] p-5">
               <p className="text-xs text-[#E2136E] font-medium mb-1">
-                bKash Volume
+                বিকাশ থেকে আয়
               </p>
               <p className="font-mono text-2xl font-semibold tabular-nums text-[#143D1B]">
                 ৳{revenueStats.bkash}
@@ -1424,99 +1517,162 @@ export function AdminDashboard({
             </div>
             <div className="bg-white border border-[#D9E2D7] p-5">
               <p className="text-xs text-[#8C3494] font-medium mb-1">
-                Rocket Volume
+                রকেট থেকে আয়
               </p>
               <p className="font-mono text-2xl font-semibold tabular-nums text-[#143D1B]">
                 ৳{revenueStats.rocket}
               </p>
             </div>
-            <div className="bg-white border border-[#D9E2D7] p-5">
-              <p className="text-xs text-[#647465] mb-1">Completed Unlocks</p>
-              <p className="font-mono text-2xl font-semibold tabular-nums text-[#143D1B]">
-                {revenueStats.count}
-              </p>
+          </div>
+
+          {/* Filter & Refresh Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { id: 'all', label: `সব (${allPurchases.length})` },
+                  { id: 'pending', label: `অপেক্ষমাণ (${revenueStats.pendingCount})` },
+                  { id: 'completed', label: `অনুমোদিত (${revenueStats.count})` },
+                  { id: 'refunded', label: 'বাতিল / রিফান্ডেড' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setPurchaseFilter(item.id)}
+                  className={`px-3.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    purchaseFilter === item.id
+                      ? 'bg-[#143D1B] text-white border-[#143D1B]'
+                      : 'bg-white text-[#4A594B] border-[#D9E2D7] hover:border-[#143D1B]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
+
+            <button
+              type="button"
+              disabled={loadingPurchases}
+              onClick={() => void loadAllPurchases()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#C2CFC0] bg-white text-xs font-medium text-[#143D1B] hover:border-[#143D1B] disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loadingPurchases ? 'animate-spin' : ''}`}
+              />
+              <span>তালিকা রিফ্রেশ করুন</span>
+            </button>
           </div>
 
           <div className="bg-white border border-[#D9E2D7] overflow-x-auto">
             {loadingPurchases ? (
               <div className="p-10 text-center text-sm text-[#647465]">
-                Loading bKash &amp; Rocket transactions...
+                বিকাশ ও রকেট লেনদেন লোড হচ্ছে...
               </div>
-            ) : allPurchases.length === 0 ? (
+            ) : filteredPurchases.length === 0 ? (
               <div className="p-10 text-center text-sm text-[#647465]">
-                No bKash or Rocket purchases recorded yet.
+                {allPurchases.length === 0
+                  ? 'এখনো কোনো বিকাশ বা রকেট পেমেন্ট রেকর্ড হয়নি।'
+                  : 'এই ফিল্টারে কোনো লেনদেন পাওয়া যায়নি।'}
               </div>
             ) : (
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#D9E2D7] text-xs uppercase tracking-wider text-[#647465] bg-[#FAFBF9]">
-                    <th className="py-3.5 px-4 font-medium">Reader</th>
-                    <th className="py-3.5 px-4 font-medium">Essay</th>
-                    <th className="py-3.5 px-4 font-medium">Method</th>
-                    <th className="py-3.5 px-4 font-medium">Sender Phone</th>
+                  <tr className="border-b border-[#D9E2D7] text-xs tracking-wide text-[#647465] bg-[#FAFBF9]">
+                    <th className="py-3.5 px-4 font-medium">পাঠক</th>
+                    <th className="py-3.5 px-4 font-medium">নিবন্ধ</th>
+                    <th className="py-3.5 px-4 font-medium">মাধ্যম</th>
+                    <th className="py-3.5 px-4 font-medium">প্রেরক নম্বর</th>
                     <th className="py-3.5 px-4 font-medium">TrxID</th>
-                    <th className="py-3.5 px-4 font-medium">Amount</th>
-                    <th className="py-3.5 px-4 font-medium">Status</th>
+                    <th className="py-3.5 px-4 font-medium">পরিমাণ</th>
+                    <th className="py-3.5 px-4 font-medium">অবস্থা</th>
                     <th className="py-3.5 px-4 font-medium text-right">
-                      Action
+                      যাচাই ও ব্যবস্থা
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E6ECE4] text-sm">
-                  {allPurchases.map((p) => (
-                    <tr key={p.id}>
-                      <td className="py-3.5 px-4">
-                        <p className="font-medium text-[#143D1B]">
-                          {p.userName}
-                        </p>
-                        <p className="text-xs text-[#647465]">{p.userEmail}</p>
-                      </td>
-                      <td className="py-3.5 px-4 text-[#143D1B] max-w-xs truncate">
-                        {p.postTitle}
-                      </td>
-                      <td className="py-3.5 px-4 font-semibold">
-                        <span
-                          className={
-                            p.method === 'bkash'
-                              ? 'text-[#E2136E]'
-                              : 'text-[#8C3494]'
-                          }
-                        >
-                          {p.method === 'bkash' ? 'bKash' : 'Rocket'}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 font-mono tabular-nums text-xs text-[#4A594B]">
-                        {p.senderPhone}
-                      </td>
-                      <td className="py-3.5 px-4 font-mono tabular-nums text-xs text-[#143D1B]">
-                        {p.trxId}
-                      </td>
-                      <td className="py-3.5 px-4 font-mono tabular-nums font-medium text-[#143D1B]">
-                        ৳{p.amountBdt}
-                      </td>
-                      <td className="py-3.5 px-4 text-xs font-medium">
-                        <span
-                          className={
-                            p.status === 'completed'
-                              ? 'text-[#143D1B]'
-                              : 'text-[#C4121A]'
-                          }
-                        >
-                          {p.status === 'completed' ? 'Completed' : 'Refunded'}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => void handleTogglePurchaseStatus(p)}
-                          className="px-3 py-1.5 border border-[#C2CFC0] text-xs font-medium text-[#143D1B] hover:border-[#143D1B] cursor-pointer"
-                        >
-                          {p.status === 'completed' ? 'Revoke' : 'Restore'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredPurchases.map((p) => {
+                    const isUpdating = updatingPurchaseId === p.id;
+                    return (
+                      <tr key={p.id}>
+                        <td className="py-3.5 px-4">
+                          <p className="font-medium text-[#143D1B]">
+                            {p.userName}
+                          </p>
+                          <p className="text-xs text-[#647465]">{p.userEmail}</p>
+                        </td>
+                        <td className="py-3.5 px-4 text-[#143D1B] max-w-xs truncate">
+                          {p.postTitle}
+                        </td>
+                        <td className="py-3.5 px-4 font-semibold">
+                          <span
+                            className={
+                              p.method === 'bkash'
+                                ? 'text-[#E2136E]'
+                                : 'text-[#8C3494]'
+                            }
+                          >
+                            {p.method === 'bkash' ? 'বিকাশ' : 'রকেট'}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono tabular-nums text-xs text-[#4A594B]">
+                          {p.senderPhone}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono tabular-nums text-xs text-[#143D1B]">
+                          {p.trxId}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono tabular-nums font-medium text-[#143D1B]">
+                          ৳{p.amountBdt}
+                        </td>
+                        <td className="py-3.5 px-4 text-xs font-medium whitespace-nowrap">
+                          <span
+                            className={
+                              p.status === 'completed'
+                                ? 'text-[#143D1B]'
+                                : p.status === 'pending'
+                                ? 'text-[#C4121A] font-semibold'
+                                : 'text-[#647465]'
+                            }
+                          >
+                            {p.status === 'completed'
+                              ? 'অনুমোদিত ও আনলকড'
+                              : p.status === 'pending'
+                              ? 'যাচাই অপেক্ষমাণ'
+                              : 'বাতিল / রিফান্ডেড'}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            {p.status !== 'completed' && (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() =>
+                                  void handleUpdatePurchaseStatus(p, 'completed')
+                                }
+                                className="px-3 py-1.5 bg-[#143D1B] text-white text-xs font-medium hover:bg-[#C4121A] disabled:opacity-50 transition-colors cursor-pointer"
+                              >
+                                যাচাই ও আনলক করুন
+                              </button>
+                            )}
+                            {p.status !== 'refunded' && (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() =>
+                                  void handleUpdatePurchaseStatus(p, 'refunded')
+                                }
+                                className="px-3 py-1.5 border border-[#C2CFC0] text-xs font-medium text-[#C4121A] hover:border-[#C4121A] disabled:opacity-50 transition-colors cursor-pointer"
+                              >
+                                বাতিল করুন
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}

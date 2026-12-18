@@ -322,8 +322,8 @@
         },
         "status": {
           "type": "string",
-          "enum": ["completed", "refunded"],
-          "description": "Verification status of the purchase."
+          "enum": ["pending", "completed", "refunded"],
+          "description": "Verification status of the purchase; unlocks content once admin marks completed."
         },
         "createdAt": {
           "type": "string",

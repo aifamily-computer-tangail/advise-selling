@@ -10,11 +10,19 @@ interface NavbarProps {
 }
 
 export function Navbar({ currentView, onNavigate }: NavbarProps) {
-  const { user, signInWithGoogle, signOut } = useAuth();
+  const {
+    user,
+    signingIn,
+    authError,
+    clearAuthError,
+    signInWithGoogle,
+    switchAccount,
+    signOut,
+  } = useAuth();
   const [accountOpen, setAccountOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const firstName = user?.displayName?.split(' ')[0] || 'Reader';
+  const firstName = user?.displayName?.split(' ')[0] || 'পাঠক';
 
   const handleNav = (view: AppView, sectionId?: string) => {
     setMobileOpen(false);
@@ -29,7 +37,7 @@ export function Navbar({ currentView, onNavigate }: NavbarProps) {
         <button
           type="button"
           onClick={() => handleNav('home')}
-          aria-label="AIFamily Home"
+          aria-label="AIFamily মূল পাতা"
           className="flex items-center shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C4121A]"
         >
           <img
@@ -41,7 +49,7 @@ export function Navbar({ currentView, onNavigate }: NavbarProps) {
 
         {/* Zone 2: 4 Concise Single-Line Navigation Links */}
         <nav
-          aria-label="Primary navigation"
+          aria-label="প্রধান নেভিগেশন"
           className="hidden md:flex items-center gap-7 text-sm font-medium text-[#4A594B]"
         >
           <button
@@ -53,21 +61,21 @@ export function Navbar({ currentView, onNavigate }: NavbarProps) {
                 : ''
             }`}
           >
-            Journal
+            জার্নাল
           </button>
           <button
             type="button"
             onClick={() => handleNav('home', 'popular-carousel')}
             className="whitespace-nowrap shrink-0 py-1 transition-colors cursor-pointer hover:text-[#143D1B]"
           >
-            Popular
+            জনপ্রিয়
           </button>
           <button
             type="button"
             onClick={() => handleNav('home', 'category-archive')}
             className="whitespace-nowrap shrink-0 py-1 transition-colors cursor-pointer hover:text-[#143D1B]"
           >
-            Categories
+            বিভাগসমূহ
           </button>
           <button
             type="button"
@@ -78,7 +86,7 @@ export function Navbar({ currentView, onNavigate }: NavbarProps) {
                 : ''
             }`}
           >
-            Admin Studio
+            অ্যাডমিন স্টুডিও
           </button>
         </nav>
 
@@ -87,10 +95,11 @@ export function Navbar({ currentView, onNavigate }: NavbarProps) {
           {!user ? (
             <button
               type="button"
+              disabled={signingIn}
               onClick={() => void signInWithGoogle()}
-              className="px-4 py-2 bg-[#143D1B] text-[#FAFBF9] text-sm font-medium hover:bg-[#C4121A] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C4121A]"
+              className="px-4 py-2 bg-[#143D1B] text-[#FAFBF9] text-sm font-medium hover:bg-[#C4121A] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C4121A]"
             >
-              Sign In
+              {signingIn ? 'সাইন ইন হচ্ছে...' : 'সাইন ইন'}
             </button>
           ) : (
             <div className="relative">
@@ -105,7 +114,7 @@ export function Navbar({ currentView, onNavigate }: NavbarProps) {
                 <div className="absolute right-0 mt-2 w-60 bg-white border border-[#D9E2D7] shadow-lg p-3 z-50">
                   <div className="pb-2.5 mb-2.5 border-b border-[#E6ECE4]">
                     <p className="text-sm font-medium text-[#162017] truncate">
-                      {user.displayName || 'Reader'}
+                      {user.displayName || 'পাঠক'}
                     </p>
                     <p className="text-xs text-[#647465] truncate">
                       {user.email}
@@ -116,14 +125,25 @@ export function Navbar({ currentView, onNavigate }: NavbarProps) {
                     onClick={() => handleNav('library')}
                     className="w-full text-left px-2.5 py-2 text-sm text-[#162017] hover:bg-[#F1F5F0] transition-colors cursor-pointer"
                   >
-                    Unlocked Library
+                    আনলকড লাইব্রেরি
                   </button>
                   <button
                     type="button"
                     onClick={() => handleNav('admin')}
                     className="w-full text-left px-2.5 py-2 text-sm text-[#162017] hover:bg-[#F1F5F0] transition-colors cursor-pointer"
                   >
-                    Admin Studio
+                    অ্যাডমিন স্টুডিও
+                  </button>
+                  <button
+                    type="button"
+                    disabled={signingIn}
+                    onClick={() => {
+                      setAccountOpen(false);
+                      void switchAccount();
+                    }}
+                    className="w-full text-left px-2.5 py-2 text-sm text-[#143D1B] hover:bg-[#F1F5F0] disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    অন্য অ্যাকাউন্ট ব্যবহার করুন
                   </button>
                   <button
                     type="button"
@@ -133,7 +153,7 @@ export function Navbar({ currentView, onNavigate }: NavbarProps) {
                     }}
                     className="w-full text-left px-2.5 py-2 text-sm text-[#C4121A] hover:bg-[#F1F5F0] transition-colors cursor-pointer mt-1 border-t border-[#E6ECE4] pt-2.5"
                   >
-                    Sign Out
+                    সাইন আউট
                   </button>
                 </div>
               )}
@@ -142,7 +162,7 @@ export function Navbar({ currentView, onNavigate }: NavbarProps) {
 
           <button
             type="button"
-            aria-label="Toggle navigation menu"
+            aria-label="নেভিগেশন মেনু খুলুন বা বন্ধ করুন"
             onClick={() => setMobileOpen((prev) => !prev)}
             className="md:hidden p-2.5 text-[#143D1B] hover:bg-[#F1F5F0] transition-colors cursor-pointer"
           >
@@ -159,36 +179,55 @@ export function Navbar({ currentView, onNavigate }: NavbarProps) {
             onClick={() => handleNav('home')}
             className="text-left py-2.5 px-3 text-sm font-medium text-[#162017] hover:bg-[#F1F5F0]"
           >
-            Journal
+            জার্নাল
           </button>
           <button
             type="button"
             onClick={() => handleNav('home', 'popular-carousel')}
             className="text-left py-2.5 px-3 text-sm font-medium text-[#162017] hover:bg-[#F1F5F0]"
           >
-            Popular
+            জনপ্রিয়
           </button>
           <button
             type="button"
             onClick={() => handleNav('home', 'category-archive')}
             className="text-left py-2.5 px-3 text-sm font-medium text-[#162017] hover:bg-[#F1F5F0]"
           >
-            Categories
+            বিভাগসমূহ
           </button>
           <button
             type="button"
             onClick={() => handleNav('library')}
             className="text-left py-2.5 px-3 text-sm font-medium text-[#162017] hover:bg-[#F1F5F0]"
           >
-            Unlocked Library
+            আনলকড লাইব্রেরি
           </button>
           <button
             type="button"
             onClick={() => handleNav('admin')}
             className="text-left py-2.5 px-3 text-sm font-medium text-[#C4121A] hover:bg-[#F1F5F0]"
           >
-            Admin Studio
+            অ্যাডমিন স্টুডিও
           </button>
+        </div>
+      )}
+      {/* Auth Error Bar */}
+      {authError && (
+        <div
+          role="alert"
+          className="border-t border-[#C4121A]/25 bg-[#FFF6F6] px-4 sm:px-8 py-2.5"
+        >
+          <div className="max-w-7xl mx-auto flex items-start justify-between gap-4 text-xs sm:text-sm text-[#C4121A]">
+            <p className="leading-relaxed">{authError}</p>
+            <button
+              type="button"
+              onClick={clearAuthError}
+              aria-label="ত্রুটি বার্তা বন্ধ করুন"
+              className="p-1 hover:bg-[#C4121A]/10 transition-colors cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
     </header>

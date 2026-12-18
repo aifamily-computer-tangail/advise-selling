@@ -34,10 +34,10 @@ export function FeatureShowcase({
           {/* Editorial Copy Column */}
           <div className="lg:col-span-5 flex flex-col justify-between py-2">
             <div>
-              <p className="text-xs uppercase tracking-[0.18em] text-[#C4121A] font-medium mb-4">
+              <p className="text-xs tracking-wide text-[#C4121A] font-medium mb-4">
                 {settings.featureKicker}
               </p>
-              <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight text-[#143D1B] leading-[1.1] text-balance mb-5">
+              <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-semibold tracking-normal text-[#143D1B] leading-[1.2] text-balance mb-5">
                 {settings.featureTitle}
               </h1>
               <p className="text-base sm:text-lg text-[#4A594B] leading-relaxed max-w-xl mb-8">
@@ -52,7 +52,7 @@ export function FeatureShowcase({
                 className="inline-flex items-center gap-3 px-6 py-3 bg-[#143D1B] text-[#FAFBF9] text-sm font-medium hover:bg-[#C4121A] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C4121A]"
               >
                 <span>
-                  {featuredPost ? 'Read Featured Monograph' : 'Browse Archive'}
+                  {featuredPost ? 'প্রধান নিবন্ধ পড়ুন' : 'সংগ্রহ দেখুন'}
                 </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
@@ -64,7 +64,7 @@ export function FeatureShowcase({
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums">
-                    {featuredPost.readTimeMinutes} min read
+                    {featuredPost.readTimeMinutes} মিনিট পাঠ
                   </span>
                   {featuredPost.isPaywalled && (
                     <>
@@ -90,8 +90,8 @@ export function FeatureShowcase({
               />
             </div>
             <div className="mt-2.5 flex items-center justify-between gap-4 text-xs text-[#647465]">
-              <span className="italic">
-                Plate I — {settings.featureTitle}
+              <span>
+                চিত্র ১ — {settings.featureTitle}
               </span>
               {isAdmin && (
                 <button
@@ -100,7 +100,7 @@ export function FeatureShowcase({
                   className="inline-flex items-center gap-1.5 text-[#C4121A] hover:underline font-medium cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>Change Feature Image</span>
+                  <span>ফিচার ছবি পরিবর্তন করুন</span>
                 </button>
               )}
             </div>

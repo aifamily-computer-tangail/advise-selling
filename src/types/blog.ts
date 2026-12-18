@@ -1,5 +1,5 @@
 export type PaymentMethod = 'bkash' | 'rocket';
-export type PurchaseStatus = 'completed' | 'refunded';
+export type PurchaseStatus = 'pending' | 'completed' | 'refunded';
 
 export interface SiteSettings {
   featureImageUrl: string;

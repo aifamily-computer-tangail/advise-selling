@@ -40,11 +40,11 @@ export function ArticleGrid({
         {/* Archive Heading & Search */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-[#D9E2D7]">
           <div>
-            <p className="text-xs uppercase tracking-[0.18em] text-[#C4121A] font-medium mb-1.5">
-              Archive by Department
+            <p className="text-xs tracking-wide text-[#C4121A] font-medium mb-1.5">
+              বিভাগ অনুযায়ী সংগ্রহ
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#143D1B]">
-              Essays &amp; Field Reports
+              প্রবন্ধ ও মাঠপর্যায়ের প্রতিবেদন
             </h2>
           </div>
 
@@ -54,8 +54,8 @@ export function ArticleGrid({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search titles or authors..."
-              aria-label="Search blog posts"
+              placeholder="শিরোনাম বা লেখক খুঁজুন..."
+              aria-label="ব্লগ নিবন্ধ খুঁজুন"
               className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#C2CFC0] text-sm text-[#162017] placeholder:text-[#647465] focus:outline-none focus:border-[#143D1B]"
             />
           </div>
@@ -64,7 +64,7 @@ export function ArticleGrid({
         {/* Category Filter Tabs */}
         <div
           role="tablist"
-          aria-label="Filter posts by category"
+          aria-label="বিভাগ অনুযায়ী নিবন্ধ দেখুন"
           className="flex flex-wrap items-center gap-2 py-6"
         >
           <button
@@ -78,7 +78,7 @@ export function ArticleGrid({
                 : 'bg-white text-[#4A594B] border-[#D9E2D7] hover:border-[#C4121A] hover:text-[#C4121A]'
             }`}
           >
-            All Essays
+            সব নিবন্ধ
           </button>
 
           {categories.map((cat) => {
@@ -106,10 +106,10 @@ export function ArticleGrid({
         {filteredPosts.length === 0 ? (
           <div className="py-16 text-center border border-[#D9E2D7] bg-white">
             <p className="font-display text-xl text-[#143D1B] mb-2">
-              No essays match your current filter
+              আপনার ফিল্টারের সাথে কোনো নিবন্ধ মেলেনি
             </p>
             <p className="text-sm text-[#647465] mb-5">
-              Try selecting another category or clearing your search query.
+              অন্য কোনো বিভাগ নির্বাচন করুন অথবা অনুসন্ধান শব্দটি মুছে ফেলুন।
             </p>
             <button
               type="button"
@@ -119,7 +119,7 @@ export function ArticleGrid({
               }}
               className="px-4 py-2 border border-[#143D1B] text-sm font-medium text-[#143D1B] hover:bg-[#143D1B] hover:text-white transition-colors cursor-pointer"
             >
-              Reset Filters
+              ফিল্টার রিসেট করুন
             </button>
           </div>
         ) : (
@@ -151,14 +151,14 @@ export function ArticleGrid({
                         </span>
                         <span aria-hidden="true">·</span>
                         <span className="tabular-nums">
-                          {post.readTimeMinutes} min read
+                          {post.readTimeMinutes} মিনিট পাঠ
                         </span>
                         <span aria-hidden="true">·</span>
                         {post.isPaywalled ? (
                           isUnlocked ? (
                             <span className="inline-flex items-center gap-1 text-[#143D1B] font-medium">
                               <Check className="w-3 h-3" />
-                              Unlocked
+                              আনলকড
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#162017] font-medium">
@@ -167,7 +167,7 @@ export function ArticleGrid({
                             </span>
                           )
                         ) : (
-                          <span className="text-[#143D1B]">Free Essay</span>
+                          <span className="text-[#143D1B]">বিনামূল্যে</span>
                         )}
                       </div>
 

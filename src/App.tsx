@@ -9,6 +9,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   where,
@@ -54,6 +55,8 @@ function JournalApp() {
   const [isLiveFirestore, setIsLiveFirestore] = useState(false);
   const [loadingContent, setLoadingContent] = useState(true);
   const [syncingDatabase, setSyncingDatabase] = useState(false);
+  const [seedError, setSeedError] = useState<string | null>(null);
+  const [seedSuccess, setSeedSuccess] = useState<string | null>(null);
   const [userPurchases, setUserPurchases] = useState<PurchaseRecord[]>([]);
 
   const loadPublicContent = useCallback(async () => {
@@ -80,49 +83,80 @@ function JournalApp() {
         ),
       ]);
 
-      const loadedPostIds = postSnap.docs.map((d) => d.id);
+      const bengaliRegex = /[\u0980-\u09FF]/;
+      const starterPostIds = new Set(STARTER_POSTS.map((s) => s.post.id));
+      const starterCatIds = new Set(STARTER_CATEGORIES.map((c) => c.id));
+
+      const loadedPosts = postSnap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<BlogPost, 'id'>),
+      }));
+      const loadedCats = catSnap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<Category, 'id'>),
+      }));
+
       const onlyLegacyPosts =
         !postSnap.empty &&
-        loadedPostIds.every((id) => LEGACY_POST_IDS.includes(id));
+        loadedPosts.every((p) => LEGACY_POST_IDS.includes(p.id));
 
-      const loadedCatIds = catSnap.docs.map((d) => d.id);
+      const onlyNonBanglaStarterPosts =
+        !postSnap.empty &&
+        loadedPosts.every(
+          (p) => starterPostIds.has(p.id) && !bengaliRegex.test(p.title)
+        );
+
+      const onlyOldAuthorStarterPosts =
+        !postSnap.empty &&
+        loadedPosts.every(
+          (p) => starterPostIds.has(p.id) && p.authorName !== 'M Shahid Islam'
+        );
+
       const onlyLegacyCats =
         !catSnap.empty &&
-        loadedCatIds.every((id) => LEGACY_CATEGORY_IDS.includes(id));
+        loadedCats.every((c) => LEGACY_CATEGORY_IDS.includes(c.id));
 
-      const hasActiveBusinessPosts = !postSnap.empty && !onlyLegacyPosts;
+      const onlyNonBanglaStarterCats =
+        !catSnap.empty &&
+        loadedCats.every(
+          (c) => starterCatIds.has(c.id) && !bengaliRegex.test(c.name)
+        );
 
-      if (hasActiveBusinessPosts) {
+      const hasBanglaOrCustomPosts =
+        !postSnap.empty &&
+        !onlyLegacyPosts &&
+        !onlyNonBanglaStarterPosts &&
+        !onlyOldAuthorStarterPosts;
+
+      const isBanglaOrCustomSettings = (remote: SiteSettings) => {
+        const isLegacyOrOldEnglish =
+          LEGACY_POST_IDS.includes(remote.featurePostId) ||
+          (starterPostIds.has(remote.featurePostId) &&
+            !bengaliRegex.test(remote.featureTitle));
+        return !isLegacyOrOldEnglish;
+      };
+
+      if (hasBanglaOrCustomPosts) {
         setIsLiveFirestore(true);
         if (settingsSnap.exists()) {
           const remoteSettings = settingsSnap.data() as SiteSettings;
-          if (!LEGACY_POST_IDS.includes(remoteSettings.featurePostId)) {
+          if (isBanglaOrCustomSettings(remoteSettings)) {
             setSettings(remoteSettings);
           } else {
             setSettings(DEFAULT_SITE_SETTINGS);
           }
         }
-        if (!catSnap.empty && !onlyLegacyCats) {
-          setCategories(
-            catSnap.docs.map((d) => ({
-              id: d.id,
-              ...(d.data() as Omit<Category, 'id'>),
-            }))
-          );
+        if (!catSnap.empty && !onlyLegacyCats && !onlyNonBanglaStarterCats) {
+          setCategories(loadedCats);
         } else {
           setCategories(STARTER_CATEGORIES.map((c) => ({ ...c })));
         }
-        setPosts(
-          postSnap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<BlogPost, 'id'>),
-          }))
-        );
+        setPosts(loadedPosts);
       } else {
         setIsLiveFirestore(false);
         if (settingsSnap.exists()) {
           const remoteSettings = settingsSnap.data() as SiteSettings;
-          if (!LEGACY_POST_IDS.includes(remoteSettings.featurePostId)) {
+          if (isBanglaOrCustomSettings(remoteSettings)) {
             setSettings(remoteSettings);
           } else {
             setSettings(DEFAULT_SITE_SETTINGS);
@@ -155,34 +189,28 @@ function JournalApp() {
       return;
     }
 
-    let active = true;
-    async function loadReaderPurchases() {
-      if (!user) return;
-      try {
-        const snap = await getDocs(
-          query(
-            collection(db, 'purchases'),
-            where('userId', '==', user.uid),
-            limit(100)
-          )
-        );
-        if (active) {
-          setUserPurchases(
-            snap.docs.map((d) => ({
-              id: d.id,
-              ...(d.data() as Omit<PurchaseRecord, 'id'>),
-            }))
-          );
-        }
-      } catch {
-        if (active) setUserPurchases([]);
-      }
-    }
+    const q = query(
+      collection(db, 'purchases'),
+      where('userId', '==', user.uid),
+      limit(100)
+    );
 
-    void loadReaderPurchases();
-    return () => {
-      active = false;
-    };
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        setUserPurchases(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<PurchaseRecord, 'id'>),
+          }))
+        );
+      },
+      () => {
+        setUserPurchases([]);
+      }
+    );
+
+    return unsubscribe;
   }, [authReady, user]);
 
   const unlockedPostIds = useMemo(() => {
@@ -214,9 +242,7 @@ function JournalApp() {
 
   const activePurchase = useMemo(() => {
     if (!activePost) return undefined;
-    return userPurchases.find(
-      (p) => p.postId === activePost.id && p.status === 'completed'
-    );
+    return userPurchases.find((p) => p.postId === activePost.id);
   }, [activePost, userPurchases]);
 
   const handleNavigate = (nextView: AppView, sectionId?: string) => {
@@ -245,9 +271,21 @@ function JournalApp() {
 
   const handleSeedDatabase = async () => {
     setSyncingDatabase(true);
+    setSeedError(null);
+    setSeedSuccess(null);
     try {
       await seedJournalDatabase();
       await loadPublicContent();
+      setSeedSuccess(
+        '৯টি বাংলা নিবন্ধ সফলভাবে লাইভ ডাটাবেসে প্রকাশিত হয়েছে। এখন পাঠকেরা বিকাশ ও রকেটের মাধ্যমে প্রিমিয়াম নিবন্ধ আনলক করতে পারবেন।'
+      );
+      window.setTimeout(() => setSeedSuccess(null), 6000);
+    } catch (err) {
+      setSeedError(
+        err instanceof Error
+          ? err.message
+          : 'ডাটাবেসে নিবন্ধ প্রকাশ করা যায়নি। অনুগ্রহ করে অ্যাডমিন অ্যাকাউন্ট যাচাই করুন।'
+      );
     } finally {
       setSyncingDatabase(false);
     }
@@ -262,9 +300,9 @@ function JournalApp() {
           <div className="bg-[#143D1B] text-[#FAFBF9] border-b border-[#0E2B13]">
             <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
               <span>
-                All 9 Money &amp; Business posts are loaded in preview. Publish
-                them to Firestore so readers can unlock paid issues with bKash
-                &amp; Rocket.
+                প্রিভিউতে ৯টি বাংলা ডিজিটাল ও অনলাইন ব্যবসা নিবন্ধ লোড হয়েছে।
+                পাঠকেরা যাতে বিকাশ ও রকেটের মাধ্যমে সম্পূর্ণ নিবন্ধ আনলক করতে
+                পারেন, সেজন্য ডাটাবেসে প্রকাশ করুন।
               </span>
               <button
                 type="button"
@@ -273,9 +311,22 @@ function JournalApp() {
                 className="px-4 py-1.5 bg-[#C4121A] text-white font-medium hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
               >
                 {syncingDatabase
-                  ? 'Publishing 9 Posts...'
-                  : 'Publish 9 Posts to Database'}
+                  ? 'প্রকাশ করা হচ্ছে...'
+                  : '৯টি বাংলা নিবন্ধ ডাটাবেসে প্রকাশ করুন'}
               </button>
+            </div>
+            {seedError && (
+              <div className="max-w-7xl mx-auto px-4 sm:px-8 pb-3 text-xs text-[#FFD6D8]">
+                {seedError}
+              </div>
+            )}
+          </div>
+        )}
+
+        {view === 'home' && seedSuccess && (
+          <div className="bg-[#EBF4EA] text-[#143D1B] border-b border-[#C2CFC0]">
+            <div className="max-w-7xl mx-auto px-4 sm:px-8 py-2.5 text-xs sm:text-sm font-medium">
+              {seedSuccess}
             </div>
           </div>
         )}
@@ -300,7 +351,7 @@ function JournalApp() {
 
             {loadingContent && posts.length === 0 ? (
               <div className="py-20 text-center text-sm text-[#647465]">
-                Loading editorial dispatches...
+                সম্পাদকীয় নিবন্ধ লোড হচ্ছে...
               </div>
             ) : (
               <>
@@ -324,9 +375,12 @@ function JournalApp() {
         {view === 'post' && activePost && (
           <PostReader
             post={activePost}
+            allPosts={visiblePosts}
+            unlockedPostIds={unlockedPostIds}
             settings={settings}
             purchase={activePurchase}
             isLiveFirestore={isLiveFirestore}
+            onSelectPost={handleSelectPost}
             onBack={() => handleNavigate('home')}
             onPurchaseSaved={(newPurchase) => {
               setUserPurchases((prev) => [
@@ -370,8 +424,7 @@ function JournalApp() {
               className="h-6 w-auto object-contain"
             />
             <span>
-              Independent money &amp; business briefings · Supported via bKash
-              &amp; Rocket
+              স্বাধীন ডিজিটাল ও অনলাইন ব্যবসা বিশ্লেষণ · বিকাশ ও রকেটে সমর্থিত
             </span>
           </div>
           <div className="flex items-center gap-5 font-medium">
@@ -380,21 +433,21 @@ function JournalApp() {
               onClick={() => handleNavigate('home')}
               className="hover:text-[#C4121A] cursor-pointer"
             >
-              Journal
+              জার্নাল
             </button>
             <button
               type="button"
               onClick={() => handleNavigate('library')}
               className="hover:text-[#C4121A] cursor-pointer"
             >
-              Unlocked Library
+              আনলকড লাইব্রেরি
             </button>
             <button
               type="button"
               onClick={() => handleNavigate('admin')}
               className="hover:text-[#C4121A] cursor-pointer"
             >
-              Admin Studio
+              অ্যাডমিন স্টুডিও
             </button>
           </div>
         </div>

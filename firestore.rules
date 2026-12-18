@@ -140,7 +140,7 @@ service cloud.firestore {
         data.trxId is string && data.trxId.size() >= 6 && data.trxId.size() <= 20 &&
         data.trxId.matches('^[A-Za-z0-9]{6,20}$') &&
         data.amountBdt is int && data.amountBdt >= 1 && data.amountBdt <= 10000 &&
-        data.status in ['completed', 'refunded'] &&
+        data.status in ['pending', 'completed', 'refunded'] &&
         data.createdAt is timestamp;
     }
 
@@ -157,7 +157,7 @@ service cloud.firestore {
 
     // Co-admin registry
     match /admins/{adminId} {
-      allow get: if isValidId(adminId) && isAdmin();
+      allow get: if isValidId(adminId) && (isAdmin() || (isSignedIn() && request.auth.uid == adminId));
       allow list: if isAdmin();
       allow create: if isAdmin() && isValidId(adminId) && isValidAdminUser(incoming()) &&
         incoming().addedBy == request.auth.uid && incoming().createdAt == request.time;
@@ -183,7 +183,7 @@ service cloud.firestore {
     // Blog Categories
     match /categories/{categoryId} {
       allow get: if isValidId(categoryId);
-      allow list: if existing().orderIndex >= 0;
+      allow list: if existing().orderIndex >= 0 || isAdmin();
       allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) &&
@@ -201,11 +201,11 @@ service cloud.firestore {
       allow list: if existing().isPublished == true || isAdmin();
       allow create: if isAdmin() && isValidId(postId) && isValidBlogPost(incoming()) &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time &&
-        exists(/databases/$(database)/documents/categories/$(incoming().categoryId));
+        existsAfter(/databases/$(database)/documents/categories/$(incoming().categoryId));
       allow update: if isAdmin() && isValidId(postId) && isValidBlogPost(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        exists(/databases/$(database)/documents/categories/$(incoming().categoryId)) &&
+        existsAfter(/databases/$(database)/documents/categories/$(incoming().categoryId)) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'slug', 'categoryId', 'categoryName', 'excerpt', 'coverImage',
           'freeContent', 'isPaywalled', 'priceBdt', 'isPopular', 'isPublished',
@@ -227,7 +227,7 @@ service cloud.firestore {
         allow list: if isAdmin();
         allow create: if isAdmin() && isValidId(postId) && isValidId(docId) && docId == 'content' &&
           isValidPremiumContent(incoming()) && incoming().updatedAt == request.time &&
-          exists(/databases/$(database)/documents/posts/$(postId));
+          existsAfter(/databases/$(database)/documents/posts/$(postId));
         allow update: if isAdmin() && isValidId(postId) && isValidId(docId) && docId == 'content' &&
           isValidPremiumContent(incoming()) && incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly(['lockedContent', 'updatedAt']);
@@ -244,18 +244,34 @@ service cloud.firestore {
       allow create: if isVerifiedUser() && isValidId(purchaseId) && isValidPurchase(incoming()) &&
         purchaseId == (request.auth.uid + '_' + incoming().postId) &&
         incoming().userId == request.auth.uid &&
-        incoming().status == 'completed' &&
+        incoming().status == 'pending' &&
         incoming().createdAt == request.time &&
         exists(/databases/$(database)/documents/posts/$(incoming().postId)) &&
         get(/databases/$(database)/documents/posts/$(incoming().postId)).data.isPublished == true &&
         get(/databases/$(database)/documents/posts/$(incoming().postId)).data.isPaywalled == true &&
         incoming().amountBdt == get(/databases/$(database)/documents/posts/$(incoming().postId)).data.priceBdt;
-      allow update: if isAdmin() && isValidId(purchaseId) && isValidPurchase(incoming()) &&
-        incoming().userId == existing().userId &&
-        incoming().postId == existing().postId &&
-        incoming().amountBdt == existing().amountBdt &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow update: if isValidId(purchaseId) && isValidPurchase(incoming()) && (
+        (
+          isAdmin() &&
+          incoming().userId == existing().userId &&
+          incoming().postId == existing().postId &&
+          incoming().amountBdt == existing().amountBdt &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        ) || (
+          isVerifiedUser() &&
+          existing().userId == request.auth.uid &&
+          existing().status == 'refunded' &&
+          incoming().userId == existing().userId &&
+          incoming().postId == existing().postId &&
+          incoming().amountBdt == existing().amountBdt &&
+          incoming().createdAt == request.time &&
+          incoming().status == 'pending' &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'method', 'senderPhone', 'trxId', 'userEmail', 'userName', 'postTitle', 'status', 'createdAt'
+          ])
+        )
+      );
       allow delete: if isAdmin() && isValidId(purchaseId);
     }
   }
